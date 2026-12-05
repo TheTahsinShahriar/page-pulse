@@ -1,13 +1,13 @@
 name: pulse
 on:
-  schedule:
-    - cron: '*/10 * * * *' # new deploy? then warm
+  repository_dispatch: # sent after each production deploy
+    types: [deployed]
   workflow_dispatch:
     inputs:
       group:
         description: 'browse or exams'
         default: browse
-concurrency: { group: pulse, cancel-in-progress: false }
+concurrency: { group: pulse, cancel-in-progress: true }
 jobs:
   pulse:
     runs-on: ubuntu-latest
@@ -16,23 +16,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - id: now
-        run: echo "id=$(node check.mjs)" >> "$GITHUB_OUTPUT"
-        env:
-          WATCH_REPO: ${{ secrets.WATCH_REPO }}
-          WATCH_TOKEN: ${{ secrets.WATCH_TOKEN }}
-      - uses: actions/cache/restore@v4
-        with: { path: last.txt, key: 'pulse-last-${{ github.run_id }}', restore-keys: 'pulse-last-' }
-      - id: go
-        run: |
-          if [ "${{ github.event_name }}" = "schedule" ] && { [ -z "${{ steps.now.outputs.id }}" ] || [ "$(cat last.txt 2>/dev/null)" = "${{ steps.now.outputs.id }}" ]; }; then echo "run=no" >> "$GITHUB_OUTPUT"; echo "no new deploy"; else echo "run=yes" >> "$GITHUB_OUTPUT"; fi
-      - if: steps.go.outputs.run == 'yes'
-        run: node pulse.mjs
+      - run: node pulse.mjs
         env:
           SITE_URL: ${{ secrets.SITE_URL }}
           GROUP: ${{ inputs.group || 'browse' }}
-      - if: steps.go.outputs.run == 'yes' && steps.now.outputs.id != ''
-        run: echo "${{ steps.now.outputs.id }}" > last.txt
-      - if: steps.go.outputs.run == 'yes' && steps.now.outputs.id != ''
-        uses: actions/cache/save@v4
-        with: { path: last.txt, key: 'pulse-last-${{ github.run_id }}' }
