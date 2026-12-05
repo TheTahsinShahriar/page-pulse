@@ -2,6 +2,8 @@ name: pulse
 on:
   repository_dispatch: # sent after each production deploy
     types: [deployed]
+  schedule:
+    - cron: '0 21 */6 * *' # every 6 days, so cached pages never reach their one-week expiry between deploys
   workflow_dispatch:
     inputs:
       group:
