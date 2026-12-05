@@ -1,12 +1,17 @@
 name: pulse
 on:
   schedule:
-    - cron: '30 21 * * *' # once a day
+    - cron: '30 21 * * *' # daily: browse pages
+    - cron: '0 20 * * 5' # weekly: exam pages
   workflow_dispatch:
+    inputs:
+      group:
+        description: 'browse or exams'
+        default: browse
 jobs:
   pulse:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -14,3 +19,4 @@ jobs:
       - run: node pulse.mjs
         env:
           SITE_URL: ${{ secrets.SITE_URL }}
+          GROUP: ${{ inputs.group || (github.event.schedule == '0 20 * * 5' && 'exams') || 'browse' }}

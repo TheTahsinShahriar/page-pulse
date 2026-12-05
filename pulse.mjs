@@ -1,18 +1,21 @@
 // Opens every listed page of a site once (as a full page and as client-navigation data), so a CDN has them cached.
-// SITE_URL: the site to visit. Pages come from its sitemap.xml, filtered by PATHS.
+// SITE_URL: the site to visit. GROUP: which pages (from its sitemap.xml) to open, see GROUPS.
 const BASE = (process.env.SITE_URL || '').replace(/\/$/, '');
 if (!BASE) { console.error('SITE_URL is not set'); process.exit(1); }
-const PATHS = /^\/(?:$|home|practice|question-bank|tiks|syllabus|leaderboard|bank\/|series\/|chapter\/|paper\/|cq-bank\/|subject\/)/;
+const GROUPS = {
+  browse: /^\/(?:bank|series|chapter|paper|cq-bank|subject)\//, // daily
+  exams: /^\/exam\//, // weekly
+};
+const PATHS = GROUPS[process.env.GROUP || 'browse'];
+if (!PATHS) { console.error(`GROUP must be one of: ${Object.keys(GROUPS).join(', ')}`); process.exit(1); }
 const LANGS = ['bn', 'en'];
 const CONCURRENCY = 6;
 
 const xml = await (await fetch(`${BASE}/sitemap.xml`)).text();
 const listed = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname).filter((p) => PATHS.test(p));
-const pages = [...new Set(['/home', '/practice', '/question-bank', '/tiks', '/syllabus', ...listed])];
-const jobs = pages.flatMap((p) => LANGS.flatMap((lang) => [
-  { p, headers: { cookie: `locale=${lang}` } },
-  { p, headers: { cookie: `locale=${lang}`, RSC: '1' } },
-]));
+const pages = [...new Set(listed)];
+// only the data a tap in the app fetches (client navigation), in each language
+const jobs = pages.flatMap((p) => LANGS.map((lang) => ({ p, headers: { cookie: `locale=${lang}`, RSC: '1' } })));
 
 let done = 0, slow = 0, failed = 0;
 const t0 = Date.now();
