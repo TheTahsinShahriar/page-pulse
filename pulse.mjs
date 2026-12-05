@@ -13,9 +13,16 @@ const CONCURRENCY = 6;
 
 const xml = await (await fetch(`${BASE}/sitemap.xml`)).text();
 const listed = [...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => new URL(m[1]).pathname).filter((p) => PATHS.test(p));
-const pages = [...new Set(listed)];
+const pages = new Set(listed);
+// pages the sitemap leaves out but listing pages link to (a bank's sets open /series/<id>/chapters): one level down
+for (const hub of listed.filter((p) => /^\/bank\//.test(p))) {
+  try {
+    const html = await (await fetch(BASE + hub, { signal: AbortSignal.timeout(60_000) })).text();
+    for (const m of html.matchAll(/href="(\/[^"#?]+)"/g)) if (PATHS.test(m[1])) pages.add(m[1]);
+  } catch { /* skip */ }
+}
 // only the data a tap in the app fetches (client navigation), in each language
-const jobs = pages.flatMap((p) => LANGS.map((lang) => ({ p, headers: { cookie: `locale=${lang}`, RSC: '1' } })));
+const jobs = [...pages].flatMap((p) => LANGS.map((lang) => ({ p, headers: { cookie: `locale=${lang}`, RSC: '1' } })));
 
 let done = 0, slow = 0, failed = 0;
 const t0 = Date.now();
@@ -32,4 +39,4 @@ await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
     if (++done % 200 === 0) console.log(`${done}/${jobs.length}`);
   }
 }));
-console.log(`${pages.length} pages, ${jobs.length} requests in ${Math.round((Date.now() - t0) / 1000)}s: ${slow} slow (>3s), ${failed} failed`);
+console.log(`${pages.size} pages, ${jobs.length} requests in ${Math.round((Date.now() - t0) / 1000)}s: ${slow} slow (>3s), ${failed} failed`);
