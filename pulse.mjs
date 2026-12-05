@@ -8,7 +8,7 @@ const GROUPS = {
 };
 const PATHS = GROUPS[process.env.GROUP || 'browse'];
 if (!PATHS) { console.error(`GROUP must be one of: ${Object.keys(GROUPS).join(', ')}`); process.exit(1); }
-const LANGS = (process.env.LANGS || 'bn').split(','); // the default language; others fill as people use them
+const LANGS = (process.env.LANGS || 'bn,en').split(','); // each language is cached separately
 const CONCURRENCY = 6;
 
 const xml = await (await fetch(`${BASE}/sitemap.xml`)).text();
