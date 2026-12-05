@@ -30,13 +30,20 @@ const queue = [...jobs];
 await Promise.all(Array.from({ length: CONCURRENCY }, async () => {
   while (queue.length) {
     const j = queue.shift(), t = Date.now();
-    try {
-      const r = await fetch(BASE + j.p, { headers: j.headers, signal: AbortSignal.timeout(60_000) });
-      await r.arrayBuffer();
-      if (!r.ok) failed++;
-    } catch { failed++; }
+    // a failed or timed-out request is tried again (up to 3 times, waiting a little longer each time)
+    let ok = false;
+    for (let attempt = 0; attempt < 3 && !ok; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, 5000 * attempt));
+      try {
+        const r = await fetch(BASE + j.p, { headers: j.headers, signal: AbortSignal.timeout(60_000) });
+        await r.arrayBuffer();
+        ok = r.ok || r.status === 404;
+      } catch { /* retry */ }
+    }
+    if (!ok) failed++;
     if (Date.now() - t > 3000) slow++;
     if (++done % 200 === 0) console.log(`${done}/${jobs.length}`);
   }
 }));
+if (failed) process.exitCode = 1; // shows as a failed run (GitHub emails you)
 console.log(`${pages.size} pages, ${jobs.length} requests in ${Math.round((Date.now() - t0) / 1000)}s: ${slow} slow (>3s), ${failed} failed`);
